@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Polymarket Bond Bot — Dashboard</title>
+  <style>
+    :root {
+      --bg:      #0d0f14;
+      --card:    #161a23;
+      --border:  #252a38;
+      --accent:  #4ade80;
+      --accent2: #60a5fa;
+      --warn:    #fbbf24;
+      --danger:  #f87171;
+      --text:    #e2e8f0;
+      --muted:   #64748b;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'JetBrains Mono', 'Fira Code', 'Courier New', monospace;
+      font-size: 13px;
+      line-height: 1.6;
+      padding: 16px;
+    }
+    h1 { font-size: 1.4rem; color: var(--accent); margin-bottom: 4px; }
+    h2 { font-size: 0.95rem; color: var(--accent2); margin-bottom: 10px; letter-spacing: 0.05em; text-transform: uppercase; }
+    .header { display: flex; align-items: baseline; gap: 16px; margin-bottom: 20px; flex-wrap: wrap; }
+    .header small { color: var(--muted); font-size: 0.8rem; }
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 0.75rem; font-weight: bold; }
+    .badge-live    { background: #166534; color: #4ade80; }
+    .badge-dry     { background: #1e3a5f; color: #60a5fa; }
+    .badge-warn    { background: #78350f; color: #fbbf24; }
+
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 20px; }
+    .stat-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px 16px;
+    }
+    .stat-card .label { color: var(--muted); font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; }
+    .stat-card .value { font-size: 1.6rem; font-weight: bold; color: var(--accent); margin-top: 4px; }
+    .stat-card .value.blue  { color: var(--accent2); }
+    .stat-card .value.warn  { color: var(--warn); }
+    .stat-card .value.red   { color: var(--danger); }
+
+    .section { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 16px; margin-bottom: 20px; }
+    table { width: 100%; border-collapse: collapse; }
+    thead tr { border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em; padding: 6px 8px; text-align: left; }
+    td { padding: 7px 8px; border-bottom: 1px solid #1c2130; }
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: #1a2035; }
+    .yes  { color: var(--accent); font-weight: bold; }
+    .no   { color: var(--danger); font-weight: bold; }
+    .prob { color: var(--accent2); }
+    .url-link { color: var(--muted); text-decoration: none; }
+    .url-link:hover { color: var(--accent2); }
+    .truncate { max-width: 280px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .tag { display: inline-block; padding: 1px 6px; border-radius: 3px; font-size: 0.7rem; }
+    .tag-dry  { background: #1e3a5f; color: #60a5fa; }
+    .tag-live { background: #166534; color: #4ade80; }
+    .tag-ok   { background: #166534; color: #4ade80; }
+    .tag-err  { background: #7f1d1d; color: #f87171; }
+
+    .refresh-bar { color: var(--muted); font-size: 0.75rem; margin-bottom: 12px; }
+    .refresh-bar span { color: var(--accent2); }
+
+    #error-banner {
+      background: #7f1d1d; color: #f87171;
+      padding: 10px 16px; border-radius: 6px; margin-bottom: 16px;
+      display: none;
+    }
+
+    .pnl-pos { color: var(--accent); }
+    .pnl-neg { color: var(--danger); }
+
+    @media (max-width: 600px) {
+      .truncate { max-width: 140px; }
+    }
+  </style>
+</head>
+<body>
+
+<div class="header">
+  <h1>🤖 Polymarket Bond Bot</h1>
+  <div id="mode-badge" class="badge badge-dry">DRY RUN</div>
+  <small id="last-scan">–</small>
+</div>
+
+<div id="error-banner"></div>
+
+<div class="refresh-bar">Auto-refresh every <span>60s</span> | Last update: <span id="update-time">–</span></div>
+
+<!-- Stats Row -->
+<div class="grid" id="stats-grid">
+  <div class="stat-card">
+    <div class="label">Markets Scanned</div>
+    <div class="value blue" id="stat-scanned">–</div>
+  </div>
+  <div class="stat-card">
+    <div class="label">Opportunities</div>
+    <div class="value" id="stat-opps">–</div>
+  </div>
+  <div class="stat-card">
+    <div class="label">Open Positions</div>
+    <div class="value blue" id="stat-open">–</div>
+  </div>
+  <div class="stat-card">
+    <div class="label">Total Invested</div>
+    <div class="value warn" id="stat-invested">–</div>
+  </div>
+  <div class="stat-card">
+    <div class="label">Realised PnL</div>
+    <div class="value" id="stat-pnl">–</div>
+  </div>
+  <div class="stat-card">
+    <div class="label">W / L</div>
+    <div class="value" id="stat-wl">–</div>
+  </div>
+</div>
+
+<!-- Opportunities Table -->
+<div class="section">
+  <h2>Top Opportunities</h2>
+  <table id="opp-table">
+    <thead>
+      <tr>
+        <th>#</th>
+        <th>Market</th>
+        <th>Side</th>
+        <th>Price</th>
+        <th>Return</th>
+        <th>Ann. %</th>
+        <th>Days</th>
+        <th>Volume 24h</th>
+        <th>Score</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody id="opp-body">
+      <tr><td colspan="10" style="color:var(--muted);text-align:center;padding:20px">Loading…</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<!-- Open Positions -->
+<div class="section">
+  <h2>Open Positions</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Market</th>
+        <th>Side</th>
+        <th>Price</th>
+        <th>Cost</th>
+        <th>Potential Profit</th>
+        <th>Days Left</th>
+        <th>Opened</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody id="pos-body">
+      <tr><td colspan="8" style="color:var(--muted);text-align:center;padding:20px">No open positions</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<!-- Trade Log -->
+<div class="section">
+  <h2>Recent Trades</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Time</th>
+        <th>Market</th>
+        <th>Side</th>
+        <th>Price</th>
+        <th>Size</th>
+        <th>Status</th>
+        <th>Mode</th>
+      </tr>
+    </thead>
+    <tbody id="log-body">
+      <tr><td colspan="7" style="color:var(--muted);text-align:center;padding:20px">No trades yet</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<script>
+  const fmt = (n, d=2) => n == null ? '–' : Number(n).toFixed(d);
+  const fmtUSD = n => n == null ? '–' : '$' + fmt(n);
+  const fmtTime = s => s ? new Date(s).toLocaleString() : '–';
+  const fmtTimeShort = s => s ? new Date(s).toLocaleTimeString() : '–';
+
+  async function fetchState() {
+    try {
+      const r = await fetch('/api/state');
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      return await r.json();
+    } catch(e) {
+      document.getElementById('error-banner').style.display = 'block';
+      document.getElementById('error-banner').textContent = 'Failed to fetch state: ' + e.message;
+      return null;
+    }
+  }
+
+  function renderStats(d) {
+    document.getElementById('stat-scanned').textContent  = d.markets_scanned ?? '–';
+    document.getElementById('stat-opps').textContent     = d.opportunity_count ?? '–';
+    document.getElementById('stat-open').textContent     = d.positions?.stats?.open_count ?? '–';
+    document.getElementById('stat-invested').textContent = fmtUSD(d.positions?.stats?.total_invested);
+    const pnl = d.positions?.stats?.pnl ?? 0;
+    const pnlEl = document.getElementById('stat-pnl');
+    pnlEl.textContent = (pnl >= 0 ? '+' : '') + fmtUSD(pnl);
+    pnlEl.className = 'value ' + (pnl >= 0 ? 'pnl-pos' : 'pnl-neg');
+    const w = d.positions?.stats?.win ?? 0;
+    const l = d.positions?.stats?.loss ?? 0;
+    document.getElementById('stat-wl').textContent = `${w} / ${l}`;
+    document.getElementById('last-scan').textContent = 'Last scan: ' + fmtTime(d.scan_time);
+    document.getElementById('update-time').textContent = fmtTimeShort(d.server_time);
+
+    const bot = d.bot_status || {};
+    const badge = document.getElementById('mode-badge');
+    if (bot.live) {
+      badge.textContent = '🟢 LIVE';
+      badge.className = 'badge badge-live';
+    } else {
+      badge.textContent = '🔵 DRY RUN';
+      badge.className = 'badge badge-dry';
+    }
+  }
+
+  function renderOpps(opps) {
+    const tbody = document.getElementById('opp-body');
+    if (!opps || opps.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="10" style="color:var(--muted);text-align:center;padding:20px">No opportunities found</td></tr>';
+      return;
+    }
+    tbody.innerHTML = opps.slice(0,20).map((o, i) => `
+      <tr>
+        <td>${i+1}</td>
+        <td class="truncate" title="${o.question}">${o.question}</td>
+        <td class="${o.side === 'YES' ? 'yes' : 'no'}">${o.side}</td>
+        <td class="prob">${fmt(o.price, 3)}</td>
+        <td>${fmt(o.return_pct, 2)}%</td>
+        <td>${fmt(o.annualized, 0)}%</td>
+        <td>${fmt(o.days_left, 1)}</td>
+        <td>${fmtUSD(o.volume_24h)}</td>
+        <td>${fmt(o.score, 1)}</td>
+        <td>${o.url ? `<a class="url-link" href="${o.url}" target="_blank">↗</a>` : ''}</td>
+      </tr>
+    `).join('');
+  }
+
+  function renderPositions(positions) {
+    const tbody = document.getElementById('pos-body');
+    const open = positions?.open || [];
+    if (open.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="8" style="color:var(--muted);text-align:center;padding:20px">No open positions</td></tr>';
+      return;
+    }
+    tbody.innerHTML = open.map(p => `
+      <tr>
+        <td class="truncate" title="${p.question}">${p.question}</td>
+        <td class="${p.side === 'YES' ? 'yes' : 'no'}">${p.side}</td>
+        <td>${fmt(p.price, 3)}</td>
+        <td>${fmtUSD(p.cost_usdc)}</td>
+        <td class="pnl-pos">${fmtUSD(p.potential_profit)}</td>
+        <td>${fmt(p.days_left, 1)}d</td>
+        <td>${fmtTimeShort(p.opened_at)}</td>
+        <td>${p.url ? `<a class="url-link" href="${p.url}" target="_blank">↗</a>` : ''}</td>
+      </tr>
+    `).join('');
+  }
+
+  function renderTradeLog(log) {
+    const tbody = document.getElementById('log-body');
+    if (!log || log.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="7" style="color:var(--muted);text-align:center;padding:20px">No trades yet</td></tr>';
+      return;
+    }
+    tbody.innerHTML = [...log].reverse().slice(0,30).map(t => `
+      <tr>
+        <td>${fmtTimeShort(t.timestamp)}</td>
+        <td class="truncate" title="${t.question}">${t.question}</td>
+        <td class="${t.side === 'YES' ? 'yes' : 'no'}">${t.side}</td>
+        <td>${fmt(t.price, 3)}</td>
+        <td>${fmtUSD(t.size_usdc)}</td>
+        <td><span class="tag ${t.success ? 'tag-ok' : 'tag-err'}">${t.success ? '✓ OK' : '✗ ERR'}</span>${t.error ? ` <small style="color:var(--muted)">${t.error.slice(0,40)}</small>` : ''}</td>
+        <td><span class="tag ${t.dry_run ? 'tag-dry' : 'tag-live'}">${t.dry_run ? 'DRY' : 'LIVE'}</span></td>
+      </tr>
+    `).join('');
+  }
+
+  async function refresh() {
+    document.getElementById('error-banner').style.display = 'none';
+    const d = await fetchState();
+    if (!d) return;
+    renderStats(d);
+    renderOpps(d.opportunities);
+    renderPositions(d.positions);
+    renderTradeLog(d.trade_log);
+  }
+
+  refresh();
+  setInterval(refresh, 60000);
+</script>
+</body>
+</html>

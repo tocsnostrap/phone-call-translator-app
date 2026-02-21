@@ -1,0 +1,15 @@
+# Polymarket Fred Bot — Python Dependencies
+# Install with: pip install -r requirements.txt
+
+# HTTP client
+requests>=2.31.0
+
+# Dashboard
+flask>=3.0.0
+
+# Polymarket CLOB client (for live trading)
+# pip install py-clob-client --break-system-packages
+py-clob-client>=0.15.0
+
+# Utility
+python-dotenv>=1.0.0

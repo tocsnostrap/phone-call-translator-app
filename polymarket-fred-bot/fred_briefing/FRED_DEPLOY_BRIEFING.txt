@@ -1,0 +1,291 @@
+# Fred Deployment Briefing
+
+# Polymarket Bond Bot — Full Autonomous Deployment
+
+# =====================================================
+
+# Send this ENTIRE document to Fred via Telegram or paste into his chat.
+
+# He will read it, understand the full context, and execute each step.
+
+# MISSION
+
+Deploy the Polymarket Bond Bot on this DigitalOcean server.
+This is a Python bot that scans Polymarket prediction markets every 6 hours,
+finds high-probability "bond" opportunities, executes trades autonomously,
+and shows everything on a live web dashboard.
+
+You will complete all steps below in order. After each major step, report
+back what you did and what the output was. Do not skip ahead.
+
+# STEP 1 — CHECK ENVIRONMENT
+
+Run these commands and report the output:
+
+```
+python3 --version
+pip3 --version
+systemctl --version
+ls /opt/ 2>/dev/null || echo "no /opt directory yet"
+```
+
+Expected: Python 3.8+ and pip installed. Confirm before continuing.
+
+# STEP 2 — CLONE THE REPOSITORY
+
+Run:
+
+```
+mkdir -p /opt
+cd /opt
+git clone https://github.com/YOUR_USERNAME/polymarket-fred-bot.git
+cd polymarket-fred-bot
+ls -la
+```
+
+If git is not available:
+apt-get install -y git
+(then retry the clone)
+
+Report: Confirm all these files exist after cloning:
+bot.py
+scanner/scanner.py
+scanner/executor.py
+dashboard/app.py
+dashboard/templates/dashboard.html
+requirements.txt
+.env.example
+
+# STEP 3 — INSTALL DEPENDENCIES
+
+Run:
+
+```
+cd /opt/polymarket-fred-bot
+pip install -r requirements.txt --break-system-packages
+```
+
+Report back the full output including any errors.
+If you see "Successfully installed" for requests, flask, and py-clob-client, you're good.
+
+# STEP 4 — CREATE RUNTIME DIRECTORY AND CONFIG
+
+Run:
+
+```
+mkdir -p /opt/polymarket-fred-bot
+cp /opt/polymarket-fred-bot/.env.example /opt/polymarket-fred-bot/.env
+```
+
+Now read the .env file and report what variables need to be filled in.
+Tell me specifically:
+
+- What Telegram variables are needed and how to get them
+- What wallet variables are needed (leave blank for now — we'll do dry-run first)
+
+# STEP 5 — CONFIGURE TELEGRAM (I will provide values)
+
+Wait for me to send you:
+TELEGRAM_BOT_TOKEN=xxxxx
+TELEGRAM_CHAT_ID=xxxxx
+
+Once I send them, update the .env file with those values using sed or a text editor.
+Confirm the values are written correctly by running: cat /opt/polymarket-fred-bot/.env
+
+# STEP 6 — TEST SINGLE SCAN (DRY RUN, NO WALLET NEEDED)
+
+Run:
+
+```
+cd /opt/polymarket-fred-bot
+export $(grep -v '^#' /opt/polymarket-fred-bot/.env | xargs) 2>/dev/null
+python3 bot.py --bankroll 1000
+```
+
+Wait for it to complete (should take 30-60 seconds).
+
+Report back:
+
+- How many markets were scanned
+- How many opportunities were found
+- Whether the Telegram message was sent successfully
+- Any errors
+
+If you see "Scan complete" in the output, Step 6 is successful.
+
+# STEP 7 — START THE DASHBOARD
+
+Run:
+
+```
+cd /opt/polymarket-fred-bot
+export $(grep -v '^#' /opt/polymarket-fred-bot/.env | xargs) 2>/dev/null
+nohup python3 dashboard/app.py > /var/log/polymarket-dashboard.log 2>&1 &
+echo "Dashboard PID: $!"
+```
+
+Then test it's working:
+
+```
+curl -s http://localhost:8080/health
+```
+
+You should see: {"status":"ok","time":"..."}
+
+Report: Confirm the dashboard is running and tell me the public URL:
+http://[THIS_SERVER_IP]:8080
+
+Tell me what IP to use so I can visit the dashboard.
+
+# STEP 8 — RUN CONTINUOUS BOT (DRY RUN)
+
+Start the bot in continuous dry-run mode:
+
+```
+cd /opt/polymarket-fred-bot
+export $(grep -v '^#' /opt/polymarket-fred-bot/.env | xargs) 2>/dev/null
+nohup python3 bot.py \
+    --continuous \
+    --execute \
+    --bankroll 1000 \
+    --interval 21600 \
+    > /var/log/polymarket-bot.log 2>&1 &
+echo "Bot PID: $!"
+```
+
+Confirm it started by checking:
+tail -20 /var/log/polymarket-bot.log
+
+Report the PID and confirm the first scan has run.
+
+# STEP 9 — INSTALL AS SYSTEMD SERVICES (SURVIVES REBOOTS)
+
+Now we make both processes restart automatically if the server reboots.
+
+Create the bot service:
+
+```
+cat > /etc/systemd/system/polymarket-bot.service << 'SVCEOF'
+[Unit]
+Description=Polymarket Fred Bond Bot
+After=network.target
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/opt/polymarket-fred-bot
+EnvironmentFile=/opt/polymarket-fred-bot/.env
+ExecStart=/usr/bin/python3 /opt/polymarket-fred-bot/bot.py --continuous --execute --bankroll 1000 --interval 21600
+Restart=always
+RestartSec=30
+[Install]
+WantedBy=multi-user.target
+SVCEOF
+```
+
+Create the dashboard service:
+
+```
+cat > /etc/systemd/system/polymarket-dashboard.service << 'SVCEOF'
+[Unit]
+Description=Polymarket Fred Dashboard
+After=network.target
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/opt/polymarket-fred-bot
+EnvironmentFile=/opt/polymarket-fred-bot/.env
+ExecStart=/usr/bin/python3 /opt/polymarket-fred-bot/dashboard/app.py
+Restart=always
+RestartSec=10
+[Install]
+WantedBy=multi-user.target
+SVCEOF
+```
+
+Kill the nohup processes and start via systemd:
+
+```
+kill $(pgrep -f "bot.py") 2>/dev/null
+kill $(pgrep -f "app.py") 2>/dev/null
+systemctl daemon-reload
+systemctl enable polymarket-bot polymarket-dashboard
+systemctl start polymarket-bot polymarket-dashboard
+```
+
+Check both are running:
+
+```
+systemctl status polymarket-bot --no-pager
+systemctl status polymarket-dashboard --no-pager
+```
+
+Report: Both services should show "active (running)". Report any errors.
+
+# STEP 10 — VERIFY EVERYTHING IS WORKING
+
+Run these checks and report the output of each:
+
+```
+# 1. Bot log (last 20 lines)
+journalctl -u polymarket-bot -n 20 --no-pager
+
+# 2. Dashboard health check
+curl -s http://localhost:8080/health
+
+# 3. State file exists
+ls -la /opt/polymarket-fred-bot/state.json
+
+# 4. Opportunities found
+python3 -c "
+import json
+with open('/opt/polymarket-fred-bot/state.json') as f:
+    d = json.load(f)
+print(f'Markets scanned: {d[\"markets_scanned\"]}')
+print(f'Opportunities: {len(d[\"opportunities\"])}')
+print(f'Top opportunity: {d[\"opportunities\"][0][\"question\"][:60] if d[\"opportunities\"] else \"None\"}')
+"
+```
+
+Report: Paste the output of all 4 checks.
+
+# STEP 11 — FINAL SUMMARY REPORT
+
+Send me a Telegram message summarizing:
+
+1. Dashboard URL (http://[server-ip]:8080)
+2. Number of opportunities found in first scan
+3. Top 3 opportunities with question, side, price, annualized return
+4. Whether both systemd services are running
+5. Next scan scheduled time (now + 6 hours)
+6. Any issues encountered and how you resolved them
+
+# ONGOING MONITORING
+
+After deployment, you can check on the bot any time by:
+
+```
+# View recent logs
+journalctl -u polymarket-bot -n 50 --no-pager
+
+# Check current opportunities
+cat /opt/polymarket-fred-bot/state.json | python3 -m json.tool | head -50
+
+# Check positions
+cat /opt/polymarket-fred-bot/positions.json | python3 -m json.tool
+
+# Restart if needed
+systemctl restart polymarket-bot
+```
+
+# ESCALATION
+
+If any step fails, stop and report:
+
+1. Exactly what command you ran
+2. The full error output
+3. What you think went wrong
+4. What you tried to fix it
+
+Do NOT attempt to work around errors silently. Always report failures.
+
+END OF BRIEFING

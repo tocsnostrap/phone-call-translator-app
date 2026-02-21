@@ -1,0 +1,75 @@
+name: Polymarket Bot CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Syntax check all Python files
+        run: |
+          python -m py_compile bot.py
+          python -m py_compile scanner/scanner.py
+          python -m py_compile scanner/executor.py
+          python -m py_compile dashboard/app.py
+          echo "✅ All files pass syntax check"
+
+      - name: Run unit tests
+        run: |
+          python -c "
+          # Test scanner logic with mock data
+          import sys
+          sys.path.insert(0, '.')
+          from scanner.scanner import analyze, score_opportunity, position_size
+          import json
+          from datetime import datetime, timezone, timedelta
+
+          # Mock a qualifying market
+          future = (datetime.now(timezone.utc) + timedelta(days=20)).isoformat()
+          market = {
+              'id': 'test-1',
+              'question': 'Will the Fed cut rates in March 2026?',
+              'outcomes': json.dumps(['Yes', 'No']),
+              'outcomePrices': json.dumps(['0.95', '0.05']),
+              'clobTokenIds': json.dumps(['token-yes-123', 'token-no-123']),
+              'endDate': future,
+              'volume24hr': 5000,
+              'slug': 'fed-march-2026',
+              'conditionId': 'cond-123',
+          }
+
+          result = analyze(market)
+          assert result is not None, 'Should find opportunity'
+          assert result.side == 'YES'
+          assert result.price == 0.95
+          assert result.return_pct > 0
+          assert result.annualized > 0
+          print(f'✅ Opportunity found: {result.return_pct:.2f}% return, {result.annualized:.1f}% annualized')
+
+          # Test non-qualifying market (price too low)
+          market2 = {**market, 'outcomePrices': json.dumps(['0.85', '0.15'])}
+          result2 = analyze(market2)
+          assert result2 is None, 'Should not flag 85% market at default threshold'
+          print('✅ Low-probability market correctly filtered out')
+
+          # Test scoring
+          score = score_opportunity(0.95, 20, 5000, 90)
+          assert 0 < score <= 100
+          print(f'✅ Score: {score}')
+
+          print('All tests passed.')
+          "
