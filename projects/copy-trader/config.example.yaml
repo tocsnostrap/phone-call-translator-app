@@ -1,0 +1,62 @@
+# Copy Trader Configuration
+# Copy this to config.yaml and fill in your details
+
+mode: "dry_run"  # dry_run | live
+
+leader:
+  exchange: "binance"
+  api_key: "YOUR_LEADER_API_KEY"
+  api_secret: "YOUR_LEADER_API_SECRET"
+  subaccount: null  # optional
+
+follower:
+  exchange: "binance"
+  api_key: "YOUR_FOLLOWER_API_KEY"
+  api_secret: "YOUR_FOLLOWER_API_SECRET"
+  subaccount: null
+
+copy_settings:
+  # How to scale position sizes
+  scale_mode: "percentage"  # percentage | fixed_multiplier
+  scale_value: 1.0          # 1.0 = same size, 0.5 = half size, 2.0 = double
+  
+  # Limits
+  max_position_usd: 1000    # max single position in USD
+  max_total_usd: 5000       # max total exposure in USD
+  max_positions: 10          # max concurrent positions
+  
+  # Pair filtering
+  allowed_pairs: []          # empty = all pairs allowed
+  blocked_pairs:             # pairs to never copy
+    - "LUNAUSDT"
+    - "USTCUSDT"
+
+risk_management:
+  # Override leader's stop loss / take profit
+  override_sl: false
+  stop_loss_pct: 5.0         # % below entry to set stop loss
+  override_tp: false
+  take_profit_pct: 10.0      # % above entry to set take profit
+  
+  # Kill switch triggers
+  max_drawdown_pct: 15.0     # stop everything if portfolio drops this %
+  max_daily_loss_usd: 500    # stop if daily losses exceed this
+
+notifications:
+  telegram:
+    enabled: true
+    bot_token: "YOUR_TELEGRAM_BOT_TOKEN"
+    chat_id: "YOUR_CHAT_ID"
+  
+  # What to notify about
+  on_trade: true
+  on_error: true
+  on_kill_switch: true
+  on_daily_summary: true
+
+polling:
+  interval_seconds: 2        # how often to check leader positions
+  
+logging:
+  level: "INFO"              # DEBUG | INFO | WARNING | ERROR
+  file: "copy_trader.log"
